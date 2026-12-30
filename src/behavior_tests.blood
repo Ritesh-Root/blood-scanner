@@ -104,3 +104,26 @@ test "blood source linker settings catch executable_path and ORIGIN" {
         expect_behavior(scan([(c.0.clone(), c.1.clone())])?, "project-linker", true)
     }
 }
+
+test "a connect call is network use, a member or a longer word is not" {
+    let cases: Vec<(str, bool)> = [
+        ("return connect(s, a, n);", true),
+        ("int r = connect (s, a, n);", true),
+        ("if (::connect(s, a, n) < 0) {", true),
+        ("SSL_connect(ssl);", true),
+        ("disconnect(a); connect(s, a, n);", true),
+        ("a->connect(b) && connect(s, a, n);", true),
+        ("return a->calls->connect(a, b);", false),
+        ("a -> connect (b);", false),
+        ("part.connect(b);", false),
+        ("link->disconnect(a);", false),
+        ("disconnect(a);", false),
+        ("int (*connect)(Part *self, Part *other);", false),
+        ("int connected = connect_count;", false),
+    ]
+    for c in cases {
+        let r = scan([("native.c", "void sample(void) {\n${c.0}\n}")])?
+        let found = r.behaviors.any { b => b.kind == "native-network" }
+        assert found == c.1
+    }
+}

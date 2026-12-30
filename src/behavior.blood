@@ -88,6 +88,19 @@ priv fn linker_setting(mut facts: Vec<Behavior>, path: str, line: u64, value: st
     facts.push(Behavior { kind: "project-linker", file: path.clone(), line, review: true, setting: hex_of(digest.finish()) })
 }
 
+/// `a->connect(b)`, `a.connect(b)` and `disconnect(a)` are not the socket call. `SSL_connect(s)` stays a hit.
+priv fn calls_connect(row: str) -> bool {
+    let from: u64 = 0
+    while (try row.find_from("connect", from)) is .Ok(at) {
+        from = at + 7
+        if !row[from..].trim().starts_with("(") { continue }
+        if at > 0 && row.byte(at - 1) != '_' && is_word_byte(row.byte(at - 1)) { continue }
+        let before = row[..at].trim()
+        if !before.ends_with("->") && !before.ends_with(".") { return true }
+    }
+    false
+}
+
 priv fn check_native_behavior(f: ProjectFile, mut facts: Vec<Behavior>) {
     let startup = false
     let entered = false
@@ -104,7 +117,7 @@ priv fn check_native_behavior(f: ProjectFile, mut facts: Vec<Behavior>) {
         if mentions(s, ["system(", "popen(", "execve(", "execl(", "posix_spawn(", "CreateProcess"]) {
             observed(mut facts, if startup { "native-startup" } else { "native-process" }, f.path, line, startup)
         }
-        if mentions(s, ["connect(", "socket(", "getaddrinfo(", "curl_easy_perform("]) {
+        if calls_connect(row) || mentions(s, ["socket(", "getaddrinfo(", "curl_easy_perform("]) {
             observed(mut facts, "native-network", f.path, line, false)
         }
         if startup {
